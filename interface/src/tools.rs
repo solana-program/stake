@@ -240,27 +240,33 @@ mod tests {
         ));
     }
 
-    #[cfg(any(feature = "bincode", feature = "wincode"))]
+    const MINIMUM_EPOCHS: Epoch = MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION as Epoch;
+
+    fn vote_account(
+        mut state: VoteStateVersions,
+        epoch_credits: Vec<(Epoch, u64, u64)>,
+    ) -> Account {
+        match &mut state {
+            VoteStateVersions::V1_14_11(state) => state.epoch_credits = epoch_credits,
+            VoteStateVersions::V3(state) => state.epoch_credits = epoch_credits,
+            VoteStateVersions::V4(state) => state.epoch_credits = epoch_credits,
+            VoteStateVersions::Uninitialized => unreachable!(),
+        }
+        Account::new_data_with_space(1, &state, VoteStateV4::size_of(), &vote::id()).unwrap()
+    }
+
     #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
     #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
     #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
-    fn test_get_vote_epoch_credits(mut state: VoteStateVersions) {
+    fn test_get_vote_epoch_credits(state: VoteStateVersions) {
         let expected_credits = vec![(1, 10, 0), (2, 25, 10)];
-        match &mut state {
-            VoteStateVersions::V1_14_11(s) => s.epoch_credits = expected_credits.clone(),
-            VoteStateVersions::V3(s) => s.epoch_credits = expected_credits.clone(),
-            VoteStateVersions::V4(s) => s.epoch_credits = expected_credits.clone(),
-            VoteStateVersions::Uninitialized => unreachable!(),
-        }
-        let account =
-            Account::new_data_with_space(1, &state, VoteStateV4::size_of(), &vote::id()).unwrap();
+        let account = vote_account(state, expected_credits.clone());
         assert_eq!(
             get_vote_epoch_credits(&Pubkey::new_unique(), &account.owner, &account.data),
             Ok(expected_credits),
         );
     }
 
-    #[cfg(any(feature = "bincode", feature = "wincode"))]
     #[test_case(system_program::id(); "system_program")]
     #[test_case(Pubkey::new_unique(); "other_program")]
     fn test_get_vote_epoch_credits_incorrect_owner(owner: Pubkey) {
@@ -270,7 +276,6 @@ mod tests {
         );
     }
 
-    #[cfg(any(feature = "bincode", feature = "wincode"))]
     #[test_case(&[]; "empty")]
     #[test_case(&[0; 4]; "uninitialized")]
     #[test_case(&[3, 0, 0, 0]; "truncated_v4")]
@@ -281,194 +286,167 @@ mod tests {
         );
     }
 
-    #[cfg(any(feature = "bincode", feature = "wincode"))]
-    mod deactivate_delinquent_v2 {
-        use {
-            super::*,
-            solana_account::{state_traits::StateMutWincode, Account},
-            solana_pubkey::Pubkey,
-            solana_sdk_ids::{system_program, vote},
-            solana_vote_interface::state::VoteStateVersions,
-            test_case::test_case,
+    #[test_case(system_program::id(), vec![]; "system_owner_with_empty_data")]
+    #[test_case(Pubkey::new_unique(), vec![255]; "other_owner_with_invalid_data")]
+    fn test_non_vote_owner(owner: Pubkey, data: Vec<u8>) {
+        let account = Account {
+            owner,
+            data,
+            lamports: 1,
+            ..Account::default()
         };
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                0,
+            ),
+            Ok(true)
+        );
+    }
 
-        const MINIMUM_EPOCHS: Epoch = MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION as Epoch;
+    #[test_case(vec![0; 4]; "discriminator_only")]
+    #[test_case(vec![0, 0, 0, 0, 255]; "nonzero_trailing_data")]
+    fn test_zero_discriminator(data: Vec<u8>) {
+        let account = Account {
+            owner: vote::id(),
+            data,
+            lamports: 1,
+            ..Account::default()
+        };
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                0,
+            ),
+            Ok(true)
+        );
+    }
 
-        fn vote_account(
-            mut state: VoteStateVersions,
-            epoch_credits: Vec<(Epoch, u64, u64)>,
-        ) -> Account {
-            match &mut state {
-                VoteStateVersions::V1_14_11(state) => state.epoch_credits = epoch_credits,
-                VoteStateVersions::V3(state) => state.epoch_credits = epoch_credits,
-                VoteStateVersions::V4(state) => state.epoch_credits = epoch_credits,
-                VoteStateVersions::Uninitialized => unreachable!(),
-            }
-            Account::new_data_with_space(1, &state, VoteStateV4::size_of(), &vote::id()).unwrap()
-        }
+    #[test_case(0; "empty")]
+    #[test_case(1; "one_byte")]
+    #[test_case(2; "two_bytes")]
+    #[test_case(3; "three_bytes")]
+    fn test_short_zero_data(len: usize) {
+        let account = Account::new(1, len, &vote::id());
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                0,
+            ),
+            Ok(true)
+        );
+    }
 
-        #[test_case(system_program::id(), vec![]; "system_owner_with_empty_data")]
-        #[test_case(Pubkey::new_unique(), vec![255]; "other_owner_with_invalid_data")]
-        fn test_non_vote_owner(owner: Pubkey, data: Vec<u8>) {
-            let account = Account {
-                owner,
-                data,
-                lamports: 1,
-                ..Account::default()
-            };
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    0,
-                ),
-                Ok(true)
-            );
-        }
+    #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
+    #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
+    #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
+    fn test_no_epoch_credits(state: VoteStateVersions) {
+        let account = vote_account(state, vec![]);
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                0,
+            ),
+            Ok(true)
+        );
+    }
 
-        #[test_case(vec![0; 4]; "discriminator_only")]
-        #[test_case(vec![0, 0, 0, 0, 255]; "nonzero_trailing_data")]
-        fn test_zero_discriminator(data: Vec<u8>) {
-            let account = Account {
-                owner: vote::id(),
-                data,
-                lamports: 1,
-                ..Account::default()
-            };
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    0,
-                ),
-                Ok(true)
-            );
-        }
+    #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
+    #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
+    #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
+    fn test_recent_credits_in_each_vote_state_version(state: VoteStateVersions) {
+        let account = vote_account(state, vec![(42, 1, 0)]);
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                42,
+            ),
+            Ok(false)
+        );
+    }
 
-        #[test_case(0; "empty")]
-        #[test_case(1; "one_byte")]
-        #[test_case(2; "two_bytes")]
-        #[test_case(3; "three_bytes")]
-        fn test_short_zero_data(len: usize) {
-            let account = Account::new(1, len, &vote::id());
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    0,
-                ),
-                Ok(true)
-            );
-        }
+    #[test_case(0, MINIMUM_EPOCHS - 1; "before_first_possible_deactivation")]
+    #[test_case(40, 40 + MINIMUM_EPOCHS - 1; "one_epoch_too_early")]
+    fn test_insufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
+        let account = vote_account(
+            VoteStateVersions::V4(Box::default()),
+            vec![(last_credit_epoch, 1, 0)],
+        );
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                current_epoch,
+            ),
+            Ok(false)
+        );
+    }
 
-        #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
-        #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
-        #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
-        fn test_no_epoch_credits(state: VoteStateVersions) {
-            let account = vote_account(state, vec![]);
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    0,
-                ),
-                Ok(true)
-            );
-        }
+    #[test_case(0, MINIMUM_EPOCHS; "first_possible_deactivation")]
+    #[test_case(40, 40 + MINIMUM_EPOCHS; "exact_threshold")]
+    #[test_case(40, 40 + MINIMUM_EPOCHS + 1; "past_threshold")]
+    fn test_sufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
+        let account = vote_account(
+            VoteStateVersions::V4(Box::default()),
+            vec![(last_credit_epoch, 1, 0)],
+        );
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                current_epoch,
+            ),
+            Ok(true)
+        );
+    }
 
-        #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
-        #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
-        #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
-        fn test_recent_credits_in_each_vote_state_version(state: VoteStateVersions) {
-            let account = vote_account(state, vec![(42, 1, 0)]);
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    42,
-                ),
-                Ok(false)
-            );
-        }
+    #[test]
+    fn test_latest_credit_epoch() {
+        let account = vote_account(
+            VoteStateVersions::V4(Box::default()),
+            vec![(1, 1, 0), (42, 2, 1)],
+        );
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                42,
+            ),
+            Ok(false)
+        );
+    }
 
-        #[test_case(0, MINIMUM_EPOCHS - 1; "before_first_possible_deactivation")]
-        #[test_case(40, 40 + MINIMUM_EPOCHS - 1; "one_epoch_too_early")]
-        fn test_insufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
-            let account = vote_account(
-                VoteStateVersions::V4(Box::default()),
-                vec![(last_credit_epoch, 1, 0)],
-            );
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    current_epoch,
-                ),
-                Ok(false)
-            );
-        }
-
-        #[test_case(0, MINIMUM_EPOCHS; "first_possible_deactivation")]
-        #[test_case(40, 40 + MINIMUM_EPOCHS; "exact_threshold")]
-        #[test_case(40, 40 + MINIMUM_EPOCHS + 1; "past_threshold")]
-        fn test_sufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
-            let account = vote_account(
-                VoteStateVersions::V4(Box::default()),
-                vec![(last_credit_epoch, 1, 0)],
-            );
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    current_epoch,
-                ),
-                Ok(true)
-            );
-        }
-
-        #[test]
-        fn test_latest_credit_epoch() {
-            let account = vote_account(
-                VoteStateVersions::V4(Box::default()),
-                vec![(1, 1, 0), (42, 2, 1)],
-            );
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    42,
-                ),
-                Ok(false)
-            );
-        }
-
-        #[test_case(vec![0, 0, 1]; "short_nonzero_data")]
-        #[test_case(vec![3, 0, 0, 0]; "truncated_v4")]
-        #[test_case(vec![0, 0, 0, 1]; "nonzero_fourth_discriminator_byte")]
-        fn test_invalid_vote_data(data: Vec<u8>) {
-            let account = Account {
-                owner: vote::id(),
-                data,
-                lamports: 1,
-                ..Account::default()
-            };
-            assert_eq!(
-                eligible_for_deactivate_delinquent_v2(
-                    &Pubkey::new_unique(),
-                    &account.owner,
-                    &account.data,
-                    42,
-                ),
-                Err(ProgramError::InvalidAccountData)
-            );
-        }
+    #[test_case(vec![0, 0, 1]; "short_nonzero_data")]
+    #[test_case(vec![3, 0, 0, 0]; "truncated_v4")]
+    #[test_case(vec![0, 0, 0, 1]; "nonzero_fourth_discriminator_byte")]
+    fn test_invalid_vote_data(data: Vec<u8>) {
+        let account = Account {
+            owner: vote::id(),
+            data,
+            lamports: 1,
+            ..Account::default()
+        };
+        assert_eq!(
+            eligible_for_deactivate_delinquent_v2(
+                &Pubkey::new_unique(),
+                &account.owner,
+                &account.data,
+                42,
+            ),
+            Err(ProgramError::InvalidAccountData)
+        );
     }
 }
