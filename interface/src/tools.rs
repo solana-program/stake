@@ -50,7 +50,6 @@ fn get_minimum_delegation_return_data() -> Result<u64, ProgramError> {
 /// Deserialize a Vote Program-owned account and return its epoch credits.
 #[cfg(any(feature = "bincode", feature = "wincode"))]
 pub fn get_vote_epoch_credits(
-    address: &Pubkey,
     owner: &Pubkey,
     data: &[u8],
 ) -> Result<Vec<(Epoch, u64, u64)>, ProgramError> {
@@ -59,7 +58,7 @@ pub fn get_vote_epoch_credits(
     }
 
     let mut vote_state = Box::new(MaybeUninit::uninit());
-    VoteStateV4::deserialize_into_uninit(data, vote_state.as_mut(), address)
+    VoteStateV4::deserialize_into_uninit(data, vote_state.as_mut(), &Pubkey::default())
         .map_err(|_| ProgramError::InvalidAccountData)?;
     // SAFETY: `VoteStateV4::deserialize_into_uninit` returned `Ok(())`, which guarantees
     // `vote_state` is fully initialized.
@@ -141,7 +140,6 @@ fn is_delinquent_by_epoch_credits(
 ///   epochs before `current_epoch`.
 #[cfg(any(feature = "bincode", feature = "wincode"))]
 pub fn eligible_for_deactivate_delinquent_v2(
-    address: &Pubkey,
     owner: &Pubkey,
     data: &[u8],
     current_epoch: Epoch,
@@ -155,7 +153,7 @@ pub fn eligible_for_deactivate_delinquent_v2(
         return Ok(true);
     }
 
-    let epoch_credits = get_vote_epoch_credits(address, owner, data)?;
+    let epoch_credits = get_vote_epoch_credits(owner, data)?;
 
     Ok(is_delinquent_by_epoch_credits(
         &epoch_credits,
@@ -260,7 +258,7 @@ mod tests {
         let expected_credits = vec![(1, 10, 0), (2, 25, 10)];
         let account = vote_account(state, expected_credits.clone());
         assert_eq!(
-            get_vote_epoch_credits(&Pubkey::new_unique(), &account.owner, &account.data),
+            get_vote_epoch_credits(&account.owner, &account.data),
             Ok(expected_credits),
         );
     }
@@ -269,7 +267,7 @@ mod tests {
     #[test_case(Pubkey::new_unique(); "other_program")]
     fn test_get_vote_epoch_credits_incorrect_owner(owner: Pubkey) {
         assert_eq!(
-            get_vote_epoch_credits(&Pubkey::new_unique(), &owner, &[]),
+            get_vote_epoch_credits(&owner, &[]),
             Err(ProgramError::IncorrectProgramId),
         );
     }
@@ -279,7 +277,7 @@ mod tests {
     #[test_case(&[3, 0, 0, 0]; "truncated_v4")]
     fn test_get_vote_epoch_credits_invalid_data(data: &[u8]) {
         assert_eq!(
-            get_vote_epoch_credits(&Pubkey::new_unique(), &vote::id(), data),
+            get_vote_epoch_credits(&vote::id(), data),
             Err(ProgramError::InvalidAccountData),
         );
     }
@@ -294,12 +292,7 @@ mod tests {
             ..Account::default()
         };
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                0,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 0),
             Ok(true)
         );
     }
@@ -314,12 +307,7 @@ mod tests {
             ..Account::default()
         };
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                0,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 0),
             Ok(true)
         );
     }
@@ -331,12 +319,7 @@ mod tests {
     fn test_short_zero_data(len: usize) {
         let account = Account::new(1, len, &vote::id());
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                0,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 0),
             Ok(true)
         );
     }
@@ -347,12 +330,7 @@ mod tests {
     fn test_no_epoch_credits(state: VoteStateVersions) {
         let account = vote_account(state, vec![]);
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                0,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 0),
             Ok(true)
         );
     }
@@ -363,12 +341,7 @@ mod tests {
     fn test_recent_credits_in_each_vote_state_version(state: VoteStateVersions) {
         let account = vote_account(state, vec![(42, 1, 0)]);
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                42,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 42),
             Ok(false)
         );
     }
@@ -381,12 +354,7 @@ mod tests {
             vec![(last_credit_epoch, 1, 0)],
         );
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                current_epoch,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, current_epoch),
             Ok(false)
         );
     }
@@ -400,12 +368,7 @@ mod tests {
             vec![(last_credit_epoch, 1, 0)],
         );
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                current_epoch,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, current_epoch),
             Ok(true)
         );
     }
@@ -417,12 +380,7 @@ mod tests {
             vec![(1, 1, 0), (42, 2, 1)],
         );
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                42,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 42),
             Ok(false)
         );
     }
@@ -438,12 +396,7 @@ mod tests {
             ..Account::default()
         };
         assert_eq!(
-            eligible_for_deactivate_delinquent_v2(
-                &Pubkey::new_unique(),
-                &account.owner,
-                &account.data,
-                42,
-            ),
+            eligible_for_deactivate_delinquent_v2(&account.owner, &account.data, 42),
             Err(ProgramError::InvalidAccountData)
         );
     }

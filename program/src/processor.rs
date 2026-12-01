@@ -394,7 +394,6 @@ impl Processor {
         let stake_history = &StakeHistorySysvar(clock.epoch);
 
         let vote_epoch_credits = get_vote_epoch_credits(
-            vote_account_info.key,
             vote_account_info.owner,
             &vote_account_info.try_borrow_data()?,
         )?;
@@ -1191,7 +1190,6 @@ impl Processor {
         let clock = Clock::get()?;
 
         let reference_epoch_credits = get_vote_epoch_credits(
-            reference_vote_account_info.key,
             reference_vote_account_info.owner,
             &reference_vote_account_info.try_borrow_data()?,
         )?;
@@ -1211,7 +1209,6 @@ impl Processor {
         }
 
         if !eligible_for_deactivate_delinquent_v2(
-            delinquent_vote_account_info.key,
             delinquent_vote_account_info.owner,
             &delinquent_vote_account_info.try_borrow_data()?,
             clock.epoch,
