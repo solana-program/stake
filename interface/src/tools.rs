@@ -240,8 +240,6 @@ mod tests {
         ));
     }
 
-    const MINIMUM_EPOCHS: Epoch = MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION as Epoch;
-
     fn vote_account(
         mut state: VoteStateVersions,
         epoch_credits: Vec<(Epoch, u64, u64)>,
@@ -375,8 +373,8 @@ mod tests {
         );
     }
 
-    #[test_case(0, MINIMUM_EPOCHS - 1; "before_first_possible_deactivation")]
-    #[test_case(40, 40 + MINIMUM_EPOCHS - 1; "one_epoch_too_early")]
+    #[test_case(0, (MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION - 1) as Epoch; "before_first_possible_deactivation")]
+    #[test_case(40, (40 + MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION - 1) as Epoch; "one_epoch_too_early")]
     fn test_insufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
         let account = vote_account(
             VoteStateVersions::V4(Box::default()),
@@ -393,9 +391,9 @@ mod tests {
         );
     }
 
-    #[test_case(0, MINIMUM_EPOCHS; "first_possible_deactivation")]
-    #[test_case(40, 40 + MINIMUM_EPOCHS; "exact_threshold")]
-    #[test_case(40, 40 + MINIMUM_EPOCHS + 1; "past_threshold")]
+    #[test_case(0, MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION as Epoch; "first_possible_deactivation")]
+    #[test_case(40, (40 + MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION) as Epoch; "exact_threshold")]
+    #[test_case(40, (40 + MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION + 1) as Epoch; "past_threshold")]
     fn test_sufficient_credit_age(last_credit_epoch: Epoch, current_epoch: Epoch) {
         let account = vote_account(
             VoteStateVersions::V4(Box::default()),
