@@ -18,7 +18,7 @@ use {
         sysvar::stake_history::StakeHistorySysvar,
         tools::{
             acceptable_reference_epoch_credits, eligible_for_deactivate_delinquent_v2,
-            get_vote_state,
+            get_vote_epoch_credits,
         },
     },
     solana_sysvar::{epoch_rewards::EpochRewards, Sysvar},
@@ -393,7 +393,7 @@ impl Processor {
         let clock = &Clock::get()?;
         let stake_history = &StakeHistorySysvar(clock.epoch);
 
-        let vote_state = get_vote_state(
+        let vote_epoch_credits = get_vote_epoch_credits(
             vote_account_info.key,
             vote_account_info.owner,
             &vote_account_info.try_borrow_data()?,
@@ -413,7 +413,7 @@ impl Processor {
                 let stake = new_stake(
                     stake_amount,
                     vote_account_info.key,
-                    vote_state.credits(),
+                    latest_credits(&vote_epoch_credits),
                     clock.epoch,
                 );
 
@@ -446,7 +446,7 @@ impl Processor {
                     stake = new_stake(
                         stake_amount,
                         vote_account_info.key,
-                        vote_state.credits(),
+                        latest_credits(&vote_epoch_credits),
                         clock.epoch,
                     );
                 } else if clock.epoch == stake.delegation.deactivation_epoch
@@ -1190,13 +1190,13 @@ impl Processor {
 
         let clock = Clock::get()?;
 
-        let reference_vote_state = get_vote_state(
+        let reference_epoch_credits = get_vote_epoch_credits(
             reference_vote_account_info.key,
             reference_vote_account_info.owner,
             &reference_vote_account_info.try_borrow_data()?,
         )?;
 
-        if !acceptable_reference_epoch_credits(&reference_vote_state.epoch_credits, clock.epoch) {
+        if !acceptable_reference_epoch_credits(&reference_epoch_credits, clock.epoch) {
             return Err(StakeError::InsufficientReferenceVotes.into());
         }
 

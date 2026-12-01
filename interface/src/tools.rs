@@ -47,13 +47,13 @@ fn get_minimum_delegation_return_data() -> Result<u64, ProgramError> {
         .map(u64::from_le_bytes)
 }
 
-/// Deserialize a Vote Program-owned account as [`VoteStateV4`].
+/// Deserialize a Vote Program-owned account and return its epoch credits.
 #[cfg(any(feature = "bincode", feature = "wincode"))]
-pub fn get_vote_state(
+pub fn get_vote_epoch_credits(
     address: &Pubkey,
     owner: &Pubkey,
     data: &[u8],
-) -> Result<Box<VoteStateV4>, ProgramError> {
+) -> Result<Vec<(Epoch, u64, u64)>, ProgramError> {
     if *owner != solana_vote_interface::program::id() {
         return Err(ProgramError::IncorrectProgramId);
     }
@@ -61,9 +61,11 @@ pub fn get_vote_state(
     let mut vote_state = Box::new(MaybeUninit::uninit());
     VoteStateV4::deserialize_into_uninit(data, vote_state.as_mut(), address)
         .map_err(|_| ProgramError::InvalidAccountData)?;
+    // SAFETY: `VoteStateV4::deserialize_into_uninit` returned `Ok(())`, which guarantees
+    // `vote_state` is fully initialized.
     let vote_state = unsafe { vote_state.assume_init() };
 
-    Ok(vote_state)
+    Ok(vote_state.epoch_credits)
 }
 
 /// Check if the provided `epoch_credits` demonstrate active voting over the previous
@@ -153,17 +155,23 @@ pub fn eligible_for_deactivate_delinquent_v2(
         return Ok(true);
     }
 
-    let vote_state = get_vote_state(address, owner, data)?;
+    let epoch_credits = get_vote_epoch_credits(address, owner, data)?;
 
     Ok(is_delinquent_by_epoch_credits(
-        &vote_state.epoch_credits,
+        &epoch_credits,
         current_epoch,
     ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use {
+        super::*,
+        solana_account::{state_traits::StateMutWincode, Account},
+        solana_sdk_ids::{system_program, vote},
+        solana_vote_interface::state::VoteStateVersions,
+        test_case::test_case,
+    };
 
     #[test]
     fn test_acceptable_reference_epoch_credits() {
@@ -230,6 +238,47 @@ mod tests {
             &epoch_credits,
             100 + MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION as Epoch
         ));
+    }
+
+    #[cfg(any(feature = "bincode", feature = "wincode"))]
+    #[test_case(VoteStateVersions::V1_14_11(Box::default()); "v1_14_11")]
+    #[test_case(VoteStateVersions::V3(Box::default()); "v3")]
+    #[test_case(VoteStateVersions::V4(Box::default()); "v4")]
+    fn test_get_vote_epoch_credits(mut state: VoteStateVersions) {
+        let expected_credits = vec![(1, 10, 0), (2, 25, 10)];
+        match &mut state {
+            VoteStateVersions::V1_14_11(s) => s.epoch_credits = expected_credits.clone(),
+            VoteStateVersions::V3(s) => s.epoch_credits = expected_credits.clone(),
+            VoteStateVersions::V4(s) => s.epoch_credits = expected_credits.clone(),
+            VoteStateVersions::Uninitialized => unreachable!(),
+        }
+        let account =
+            Account::new_data_with_space(1, &state, VoteStateV4::size_of(), &vote::id()).unwrap();
+        assert_eq!(
+            get_vote_epoch_credits(&Pubkey::new_unique(), &account.owner, &account.data),
+            Ok(expected_credits),
+        );
+    }
+
+    #[cfg(any(feature = "bincode", feature = "wincode"))]
+    #[test_case(system_program::id(); "system_program")]
+    #[test_case(Pubkey::new_unique(); "other_program")]
+    fn test_get_vote_epoch_credits_incorrect_owner(owner: Pubkey) {
+        assert_eq!(
+            get_vote_epoch_credits(&Pubkey::new_unique(), &owner, &[]),
+            Err(ProgramError::IncorrectProgramId),
+        );
+    }
+
+    #[cfg(any(feature = "bincode", feature = "wincode"))]
+    #[test_case(&[]; "empty")]
+    #[test_case(&[0; 4]; "uninitialized")]
+    #[test_case(&[3, 0, 0, 0]; "truncated_v4")]
+    fn test_get_vote_epoch_credits_invalid_data(data: &[u8]) {
+        assert_eq!(
+            get_vote_epoch_credits(&Pubkey::new_unique(), &vote::id(), data),
+            Err(ProgramError::InvalidAccountData),
+        );
     }
 
     #[cfg(any(feature = "bincode", feature = "wincode"))]
