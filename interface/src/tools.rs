@@ -388,6 +388,11 @@ mod tests {
     #[test_case(vec![0, 0, 1]; "short_nonzero_data")]
     #[test_case(vec![3, 0, 0, 0]; "truncated_v4")]
     #[test_case(vec![0, 0, 0, 1]; "nonzero_fourth_discriminator_byte")]
+    #[test_case({
+        let mut data = vec![0; VoteStateV4::size_of()];
+        data[..4].copy_from_slice(&4u32.to_le_bytes());
+        data
+    }; "unknown_future_version")]
     fn test_invalid_vote_data(data: Vec<u8>) {
         let account = Account {
             owner: vote::id(),
