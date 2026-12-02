@@ -157,15 +157,16 @@ impl Env {
         // create a test environment at the execution epoch
         let mut base_accounts = HashMap::new();
         let mut mollusk = Mollusk::new(&id(), "solana_stake_program");
-        mollusk.sysvars.rent = rent;
-        mollusk.warp_to_slot(EXECUTION_EPOCH * mollusk.sysvars.epoch_schedule.slots_per_epoch + 1);
-        assert_eq!(mollusk.sysvars.clock.epoch, EXECUTION_EPOCH);
+        mollusk.sysvars_mut().rent = rent;
+        mollusk
+            .warp_to_slot(EXECUTION_EPOCH * mollusk.sysvars().epoch_schedule.slots_per_epoch + 1);
+        assert_eq!(mollusk.sysvars().clock.epoch, EXECUTION_EPOCH);
 
         // backfill stake history
         let stake_delta_amount =
             PERSISTENT_ACTIVE_STAKE * TOWER_WARMUP_COOLDOWN_RATE_BPS / BASIS_POINTS_PER_UNIT;
         for epoch in 0..EXECUTION_EPOCH {
-            mollusk.sysvars.stake_history.add(
+            mollusk.sysvars_mut().stake_history.add(
                 epoch,
                 StakeHistoryEntry {
                     effective: PERSISTENT_ACTIVE_STAKE,
@@ -181,7 +182,10 @@ impl Env {
         base_accounts.insert(PAYER, payer_account);
 
         // create two blank vote accounts
-        let vote_rent_exemption = mollusk.sysvars.rent.minimum_balance(VoteStateV4::size_of());
+        let vote_rent_exemption = mollusk
+            .sysvars()
+            .rent
+            .minimum_balance(VoteStateV4::size_of());
         let vote_state_versions = VoteStateVersions::new_v4(VoteStateV4::default());
         let vote_account = Account::new_data(
             vote_rent_exemption,
@@ -211,7 +215,7 @@ impl Env {
         // create two blank stake accounts
         let stake_account = Account::new(
             mollusk
-                .sysvars
+                .sysvars()
                 .rent
                 .minimum_balance(StakeStateV2::size_of()),
             StakeStateV2::size_of(),
@@ -258,22 +262,22 @@ impl Env {
         for account_meta in account_metas {
             let key = account_meta.pubkey;
             let account_shared_data = if Rent::check_id(&key) {
-                self.mollusk.sysvars.keyed_account_for_rent_sysvar().1
+                self.mollusk.sysvars().keyed_account_for_rent_sysvar().1
             } else if Clock::check_id(&key) {
-                self.mollusk.sysvars.keyed_account_for_clock_sysvar().1
+                self.mollusk.sysvars().keyed_account_for_clock_sysvar().1
             } else if EpochSchedule::check_id(&key) {
                 self.mollusk
-                    .sysvars
+                    .sysvars()
                     .keyed_account_for_epoch_schedule_sysvar()
                     .1
             } else if EpochRewards::check_id(&key) {
                 self.mollusk
-                    .sysvars
+                    .sysvars()
                     .keyed_account_for_epoch_rewards_sysvar()
                     .1
             } else if StakeHistory::check_id(&key) {
                 self.mollusk
-                    .sysvars
+                    .sysvars()
                     .keyed_account_for_stake_history_sysvar()
                     .1
             } else if let Some(account) = self.override_accounts.get(&key).cloned() {
@@ -309,7 +313,7 @@ impl Env {
 
     // calculate rent exemption via our configured Rent
     fn minimum_balance(&self, size: usize) -> u64 {
-        self.mollusk.sysvars.rent.minimum_balance(size)
+        self.mollusk.sysvars().rent.minimum_balance(size)
     }
 }
 
@@ -1087,7 +1091,7 @@ fn test_no_custodian_bypass() {
 #[test]
 fn test_epoch_rewards_period() {
     let mut env = Env::init();
-    env.mollusk.sysvars.epoch_rewards = EpochRewards {
+    env.mollusk.sysvars_mut().epoch_rewards = EpochRewards {
         active: true,
         ..EpochRewards::default()
     };
