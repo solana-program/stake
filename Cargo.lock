@@ -7119,6 +7119,7 @@ dependencies = [
  "solana-stake-history",
  "solana-stake-interface 5.1.1",
  "solana-system-interface",
+ "solana-vote-interface",
  "static_assertions",
  "strum",
  "strum_macros",

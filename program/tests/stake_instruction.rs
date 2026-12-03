@@ -451,8 +451,8 @@ fn test_stake_process_instruction() {
         &mollusk,
         &instruction::deactivate_delinquent_stake(
             &Pubkey::new_unique(),
-            &Pubkey::new_unique(),
             &invalid_vote_state_pubkey(),
+            &Pubkey::new_unique(),
         ),
         Err(ProgramError::IncorrectProgramId),
     );
@@ -460,8 +460,8 @@ fn test_stake_process_instruction() {
         &mollusk,
         &instruction::deactivate_delinquent_stake(
             &Pubkey::new_unique(),
-            &invalid_vote_state_pubkey(),
             &Pubkey::new_unique(),
+            &invalid_vote_state_pubkey(),
         ),
         Err(ProgramError::InvalidAccountData),
     );
@@ -7707,27 +7707,23 @@ fn test_delegate_deserialize_vote_state(vote_state_version: VoteStateVersion) {
 }
 
 #[test]
-fn test_deactivate_delinquent_incorrect_vote_owner() {
-    // Create vote account with incorrect owner.
-    let wrong_owner = Pubkey::new_unique();
-    let vote_state = VoteStateVersions::new_v4(VoteStateV4::default());
-    let vote_account = AccountSharedData::new_data_with_space(
-        Rent::default().minimum_balance(VoteStateV4::size_of()),
-        &vote_state,
-        VoteStateV4::size_of(),
-        &wrong_owner,
-    )
-    .unwrap();
+fn test_delegate_zeroed_vote_account() {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        data: vec![0; VoteStateV4::size_of()],
+        owner: solana_sdk_ids::vote::id(),
+        ..Account::default()
+    });
 
     let (mollusk, instruction_accounts, transaction_accounts) =
-        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+        setup_delegate_test_with_vote_account(vote_account);
 
     process_instruction(
         &mollusk,
-        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        &serialize(&StakeInstruction::DelegateStake).unwrap(),
         transaction_accounts,
         instruction_accounts,
-        Err(ProgramError::IncorrectProgramId), // <-- Always throws
+        Err(ProgramError::InvalidAccountData),
     );
 }
 
@@ -7754,5 +7750,180 @@ fn test_deactivate_delinquent_deserialize_vote_state(vote_state_version: VoteSta
         transaction_accounts,
         instruction_accounts,
         Ok(()),
+    );
+}
+
+#[test_case(system_program::id(), vec![]; "system_owner_with_empty_data")]
+#[test_case(Pubkey::new_unique(), vec![255]; "other_owner")]
+#[test_case(solana_sdk_ids::vote::id(), vec![]; "empty")]
+#[test_case(solana_sdk_ids::vote::id(), vec![0; 3]; "three_zero_bytes")]
+#[test_case(solana_sdk_ids::vote::id(), vec![0, 0, 0, 0, 255]; "zero_discriminator_with_nonzero_trailing_data")]
+#[test_case(solana_sdk_ids::vote::id(), vec![0; VoteStateV4::size_of()]; "zeroed_vote_state")]
+#[test_case(solana_sdk_ids::vote::id(), vec![0; 10 * 1024 * 1024]; "maximum_size_shell")]
+fn test_deactivate_delinquent_closed_vote_account(owner: Pubkey, data: Vec<u8>) {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        data,
+        owner,
+        ..Account::default()
+    });
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    let mut expected_accounts: Vec<_> = transaction_accounts
+        .iter()
+        .map(|(_, account)| account.clone())
+        .collect();
+    let StakeStateV2::Stake(meta, mut stake, flags) = expected_accounts[0].state().unwrap() else {
+        panic!("expected delegated stake");
+    };
+    stake.delegation.deactivation_epoch = 20; // Current epoch configured by setup helper
+    expected_accounts[0]
+        .set_state(&StakeStateV2::Stake(meta, stake, flags))
+        .unwrap();
+
+    let resulting_accounts = process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Ok(()),
+    );
+    assert_eq!(resulting_accounts, expected_accounts);
+}
+
+#[test_case(vec![0, 0, 1]; "short_nonzero_data")]
+#[test_case(vec![3, 0, 0, 0]; "truncated_v4")]
+#[test_case({
+    let mut data = vec![0; VoteStateV4::size_of()];
+    data[..4].copy_from_slice(&4u32.to_le_bytes());
+    data
+}; "unknown_future_version")]
+fn test_deactivate_delinquent_invalid_vote_data(data: Vec<u8>) {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        data,
+        owner: solana_sdk_ids::vote::id(),
+        ..Account::default()
+    });
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(ProgramError::InvalidAccountData),
+    );
+}
+
+#[test]
+fn test_deactivate_delinquent_closed_vote_account_mismatch() {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        owner: system_program::id(),
+        ..Account::default()
+    });
+    let (mollusk, instruction_accounts, mut transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    let StakeStateV2::Stake(meta, mut stake, flags) = transaction_accounts[0].1.state().unwrap()
+    else {
+        panic!("expected delegated stake");
+    };
+    stake.delegation.voter_pubkey = Pubkey::new_unique();
+    transaction_accounts[0]
+        .1
+        .set_state(&StakeStateV2::Stake(meta, stake, flags))
+        .unwrap();
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(StakeError::VoteAddressMismatch.into()),
+    );
+}
+
+#[test_case(
+    AccountSharedData::new_data_with_space(
+        Rent::default().minimum_balance(VoteStateV4::size_of()),
+        &VoteStateVersions::new_v4(VoteStateV4::default()),
+        VoteStateV4::size_of(),
+        &solana_sdk_ids::vote::id(),
+    ).unwrap(),
+    StakeError::InsufficientReferenceVotes.into();
+    "insufficient_reference_votes"
+)]
+#[test_case(
+    AccountSharedData::from(Account {
+        lamports: 1,
+        owner: system_program::id(),
+        ..Account::default()
+    }),
+    ProgramError::IncorrectProgramId;
+    "closed_reference_vote_account"
+)]
+#[test_case(
+    AccountSharedData::from(Account {
+        lamports: 1,
+        data: vec![0; VoteStateV4::size_of()],
+        owner: solana_sdk_ids::vote::id(),
+        ..Account::default()
+    }),
+    ProgramError::InvalidAccountData;
+    "zeroed_reference_vote_account"
+)]
+fn test_deactivate_delinquent_closed_vote_account_invalid_reference(
+    reference_vote_account: AccountSharedData,
+    expected_error: ProgramError,
+) {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        owner: system_program::id(),
+        ..Account::default()
+    });
+    let (mollusk, instruction_accounts, mut transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    transaction_accounts[2].1 = reference_vote_account;
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(expected_error),
+    );
+}
+
+#[test]
+fn test_deactivate_delinquent_closed_vote_account_already_deactivated() {
+    let vote_account = AccountSharedData::from(Account {
+        lamports: 1,
+        owner: system_program::id(),
+        ..Account::default()
+    });
+    let (mollusk, instruction_accounts, mut transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    let StakeStateV2::Stake(meta, mut stake, flags) = transaction_accounts[0].1.state().unwrap()
+    else {
+        panic!("expected delegated stake");
+    };
+    stake.delegation.deactivation_epoch = 10;
+    transaction_accounts[0]
+        .1
+        .set_state(&StakeStateV2::Stake(meta, stake, flags))
+        .unwrap();
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(StakeError::AlreadyDeactivated.into()),
     );
 }
