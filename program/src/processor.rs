@@ -1,7 +1,7 @@
 use {
     crate::{helpers::*, id, PERPETUAL_NEW_WARMUP_COOLDOWN_RATE_EPOCH, PSEUDO_RENT_EXEMPT_RESERVE},
     solana_account_info::{next_account_info, AccountInfo},
-    solana_clock::Clock,
+    solana_clock::{Clock, Epoch},
     solana_cpi::set_return_data,
     solana_msg::msg,
     solana_program_error::{ProgramError, ProgramResult},
@@ -20,25 +20,59 @@ use {
     },
     solana_sysvar::{epoch_rewards::EpochRewards, Sysvar},
     solana_sysvar_id::SysvarId,
-    solana_vote_interface::{program as solana_vote_program, state::VoteStateV4},
+    solana_vote_interface::{
+        program as solana_vote_program,
+        state::{vote_state_v5::VoteStateV5, VoteStateV4},
+    },
     std::{collections::HashSet, mem::MaybeUninit},
 };
 
-fn get_vote_state(vote_account_info: &AccountInfo) -> Result<Box<VoteStateV4>, ProgramError> {
+fn get_vote_epoch_credits(
+    vote_account_info: &AccountInfo,
+) -> Result<Vec<(Epoch, u64, u64)>, ProgramError> {
     if *vote_account_info.owner != solana_vote_program::id() {
         return Err(ProgramError::IncorrectProgramId);
     }
 
+    let data = vote_account_info.try_borrow_data()?;
+
+    if VoteStateV5::is_correct_size_and_initialized(&data) {
+        // On-chain, the upgradeable BPF loader v3 places each account's
+        // data at an 8-byte aligned address in the program's input
+        // buffer, so we can use the zero-copy deserialization without
+        // it failing alignment checks.
+        #[cfg(target_os = "solana")]
+        let vote_state = VoteStateV5::from_account_data_ref(&data)
+            .map_err(|_| ProgramError::InvalidAccountData)?;
+
+        // Alignment is not guaranteed off-chain, so take an owned copy.
+        #[cfg(not(target_os = "solana"))]
+        let vote_state = &Box::new(
+            VoteStateV5::from_account_data_unaligned(&data)
+                .map_err(|_| ProgramError::InvalidAccountData)?,
+        );
+
+        let accumulated_lamports = vote_state
+            .accumulated_lamports_ref()
+            .map_err(|_| ProgramError::InvalidAccountData)?;
+
+        return Ok(accumulated_lamports
+            .entries()
+            .iter()
+            .map(|entry| (entry.epoch, entry.lamports, entry.prev_lamports))
+            .collect());
+    }
+
     let mut vote_state = Box::new(MaybeUninit::uninit());
     VoteStateV4::deserialize_into_uninit(
-        &vote_account_info.try_borrow_data()?,
+        &data,
         vote_state.as_mut(),
         vote_account_info.key,
     )
     .map_err(|_| ProgramError::InvalidAccountData)?;
     let vote_state = unsafe { vote_state.assume_init() };
 
-    Ok(vote_state)
+    Ok(vote_state.epoch_credits)
 }
 
 fn get_stake_state(stake_account_info: &AccountInfo) -> Result<StakeStateV2, ProgramError> {
@@ -408,7 +442,12 @@ impl Processor {
         let clock = &Clock::get()?;
         let stake_history = &StakeHistorySysvar(clock.epoch);
 
-        let vote_state = get_vote_state(vote_account_info)?;
+        // Pull the credits observed out of the epoch credits.
+        // If there are no epoch credits, because the vote account
+        // hasn't voted yet, the credits observed should be 0.
+        let vote_credits = get_vote_epoch_credits(vote_account_info)?
+            .last()
+            .map_or(0, |(_, credits, _)| *credits);
 
         let rent_exempt_reserve = rent.minimum_balance(stake_account_info.data_len());
 
@@ -424,7 +463,7 @@ impl Processor {
                 let stake = new_stake(
                     stake_amount,
                     vote_account_info.key,
-                    vote_state.credits(),
+                    vote_credits,
                     clock.epoch,
                 );
 
@@ -457,7 +496,7 @@ impl Processor {
                     stake = new_stake(
                         stake_amount,
                         vote_account_info.key,
-                        vote_state.credits(),
+                        vote_credits,
                         clock.epoch,
                     );
                 } else if clock.epoch == stake.delegation.deactivation_epoch
@@ -1201,10 +1240,10 @@ impl Processor {
 
         let clock = Clock::get()?;
 
-        let delinquent_vote_state = get_vote_state(delinquent_vote_account_info)?;
-        let reference_vote_state = get_vote_state(reference_vote_account_info)?;
+        let delinquent_epoch_credits = get_vote_epoch_credits(delinquent_vote_account_info)?;
+        let reference_epoch_credits = get_vote_epoch_credits(reference_vote_account_info)?;
 
-        if !acceptable_reference_epoch_credits(&reference_vote_state.epoch_credits, clock.epoch) {
+        if !acceptable_reference_epoch_credits(&reference_epoch_credits, clock.epoch) {
             return Err(StakeError::InsufficientReferenceVotes.into());
         }
 
@@ -1218,8 +1257,7 @@ impl Processor {
             // Deactivate the stake account if its delegated vote account has never voted or
             // has not voted in the last
             // `MINIMUM_DELINQUENT_EPOCHS_FOR_DEACTIVATION`
-            if eligible_for_deactivate_delinquent(&delinquent_vote_state.epoch_credits, clock.epoch)
-            {
+            if eligible_for_deactivate_delinquent(&delinquent_epoch_credits, clock.epoch) {
                 stake.deactivate(clock.epoch)?;
 
                 set_stake_state(
