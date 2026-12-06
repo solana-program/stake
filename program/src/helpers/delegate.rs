@@ -15,6 +15,11 @@ pub(crate) struct ValidatedDelegatedInfo {
     pub stake_amount: u64,
 }
 
+/// Return the latest cumulative vote credits from a vote account's `epoch_credits`.
+pub(crate) fn latest_credits(epoch_credits: &[(Epoch, u64, u64)]) -> u64 {
+    epoch_credits.last().map_or(0, |(_, credits, _)| *credits)
+}
+
 pub(crate) fn new_stake(
     stake: u64,
     voter_pubkey: &Pubkey,
