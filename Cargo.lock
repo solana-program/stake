@@ -3399,9 +3399,9 @@ dependencies = [
 
 [[package]]
 name = "mollusk-svm-result"
-version = "0.18.0"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f607ffb9b90c778e10009e440968bed712c97a3d10f038d808ca777f1a1f3c93"
+checksum = "52e6229576ea7b766928fe62ab495404e79017b28278e6ca4a287e13d9544587"
 dependencies = [
  "solana-account",
  "solana-instruction-error 3.1.0",
