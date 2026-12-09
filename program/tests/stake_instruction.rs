@@ -7870,6 +7870,26 @@ fn test_deactivate_delinquent_vote_state_v5(
     );
 }
 
+#[test_case(VoteStateVersion::V1_14_11)]
+#[test_case(VoteStateVersion::V3)]
+#[test_case(VoteStateVersion::V4)]
+#[test_case(VoteStateVersion::V5)]
+fn test_deactivate_delinquent_with_v5_reference(vote_state_version: VoteStateVersion) {
+    let vote_account = vote_state_version.default_vote_account();
+    let reference_vote_account = create_vote_account_v5(V5_REFERENCE_VOTES);
+
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_accounts(vote_account, reference_vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Ok(()),
+    );
+}
+
 /// A v5 vote account with more `accumulated_lamports` entries than fit.
 fn create_vote_account_v5_with_invalid_accumulated_lamports() -> AccountSharedData {
     let mut vote_account = create_vote_account_v5(&[(0, 1)]);
