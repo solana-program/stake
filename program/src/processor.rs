@@ -48,8 +48,8 @@ fn with_vote_epoch_credits<T>(
         let entries = accumulated_lamports.entries();
 
         let mut epoch_credits = [(0, 0, 0); MAX_ACCUMULATED_LAMPORTS];
-        for (epoch_credits, entry) in epoch_credits.iter_mut().zip(entries) {
-            *epoch_credits = (entry.epoch, entry.lamports, entry.prev_lamports);
+        for (dst, src) in epoch_credits.iter_mut().zip(entries) {
+            *dst = (src.epoch, src.lamports, src.prev_lamports);
         }
 
         return Ok(f(&epoch_credits[..entries.len()]));
