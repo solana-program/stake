@@ -32,7 +32,10 @@ use {
     solana_stake_program::{get_minimum_delegation, id},
     solana_sysvar::{clock, epoch_rewards, epoch_schedule, rent, rewards},
     solana_sysvar_id::SysvarId,
-    solana_vote_interface::state::{VoteStateV4, VoteStateVersions, MAX_EPOCH_CREDITS_HISTORY},
+    solana_vote_interface::state::{
+        vote_state_v5::{VoteStateV5, MAX_ACCUMULATED_LAMPORTS, VOTE_STATE_V5_SIZE},
+        VoteInitV2, VoteStateV4, VoteStateVersions, MAX_EPOCH_CREDITS_HISTORY,
+    },
     std::{collections::HashSet, str::FromStr},
     test_case::test_case,
 };
@@ -7493,16 +7496,53 @@ enum VoteStateVersion {
     V1_14_11,
     V3,
     V4,
+    V5,
 }
 
 impl VoteStateVersion {
-    fn default_vote_state(&self) -> VoteStateVersions {
-        match self {
+    fn default_vote_account(&self) -> AccountSharedData {
+        let vote_state = match self {
             Self::V1_14_11 => VoteStateVersions::V1_14_11(Box::default()),
             Self::V3 => VoteStateVersions::V3(Box::default()),
             Self::V4 => VoteStateVersions::V4(Box::default()),
-        }
+            Self::V5 => return create_vote_account_v5(&[]),
+        };
+        AccountSharedData::new_data_with_space(
+            Rent::default().minimum_balance(VoteStateV4::size_of()),
+            &vote_state,
+            VoteStateV4::size_of(),
+            &solana_sdk_ids::vote::id(),
+        )
+        .unwrap()
     }
+}
+
+const VOTE_STATE_V5_ACCUMULATED_LAMPORTS_LEN_OFFSET: usize = 308;
+
+fn create_vote_account_v5(accumulated_lamports: &[(Epoch, u64)]) -> AccountSharedData {
+    let mut vote_state = VoteStateV5::new(
+        &VoteInitV2::default(),
+        Pubkey::default(),
+        Pubkey::default(),
+        &Clock::default(),
+    );
+    for (epoch, lamports) in accumulated_lamports {
+        vote_state
+            .accumulated_lamports_mut()
+            .unwrap()
+            .update(*epoch, *lamports)
+            .unwrap();
+    }
+
+    let mut vote_account = AccountSharedData::new(
+        Rent::default().minimum_balance(VOTE_STATE_V5_SIZE),
+        VOTE_STATE_V5_SIZE,
+        &solana_sdk_ids::vote::id(),
+    );
+    vote_state
+        .write_account_data(vote_account.data_as_mut_slice())
+        .unwrap();
+    vote_account
 }
 
 fn setup_delegate_test_with_vote_account(
@@ -7580,6 +7620,27 @@ fn setup_delegate_test_with_vote_account(
 fn setup_deactivate_delinquent_test_with_vote_account(
     vote_account: AccountSharedData,
 ) -> (Mollusk, Vec<AccountMeta>, Vec<(Pubkey, AccountSharedData)>) {
+    let mut reference_vote_state = VoteStateV4::default();
+    for epoch in 0..=DEACTIVATE_DELINQUENT_TEST_EPOCH {
+        increment_credits(&mut reference_vote_state, epoch, 1);
+    }
+    let reference_vote_account = AccountSharedData::new_data_with_space(
+        Rent::default().minimum_balance(VoteStateV4::size_of()),
+        &VoteStateVersions::new_v4(reference_vote_state),
+        VoteStateV4::size_of(),
+        &solana_sdk_ids::vote::id(),
+    )
+    .unwrap();
+
+    setup_deactivate_delinquent_test_with_vote_accounts(vote_account, reference_vote_account)
+}
+
+const DEACTIVATE_DELINQUENT_TEST_EPOCH: Epoch = 20;
+
+fn setup_deactivate_delinquent_test_with_vote_accounts(
+    vote_account: AccountSharedData,
+    reference_vote_account: AccountSharedData,
+) -> (Mollusk, Vec<AccountMeta>, Vec<(Pubkey, AccountSharedData)>) {
     let mollusk = mollusk_bpf();
 
     let reference_vote_address = Pubkey::new_unique();
@@ -7605,19 +7666,7 @@ fn setup_deactivate_delinquent_test_with_vote_account(
     )
     .unwrap();
 
-    // Create reference vote account with sufficient credits
-    let mut reference_vote_state = VoteStateV4::default();
-    let current_epoch = 20;
-    for epoch in 0..=current_epoch {
-        increment_credits(&mut reference_vote_state, epoch, 1);
-    }
-    let reference_vote_account = AccountSharedData::new_data_with_space(
-        Rent::default().minimum_balance(VoteStateV4::size_of()),
-        &VoteStateVersions::new_v4(reference_vote_state),
-        VoteStateV4::size_of(),
-        &solana_sdk_ids::vote::id(),
-    )
-    .unwrap();
+    let current_epoch = DEACTIVATE_DELINQUENT_TEST_EPOCH;
 
     let transaction_accounts = vec![
         (stake_address, stake_account),
@@ -7684,15 +7733,9 @@ fn test_delegate_incorrect_vote_owner() {
 #[test_case(VoteStateVersion::V1_14_11)]
 #[test_case(VoteStateVersion::V3)]
 #[test_case(VoteStateVersion::V4)]
+#[test_case(VoteStateVersion::V5)]
 fn test_delegate_deserialize_vote_state(vote_state_version: VoteStateVersion) {
-    let vote_state = vote_state_version.default_vote_state();
-    let vote_account = AccountSharedData::new_data_with_space(
-        Rent::default().minimum_balance(VoteStateV4::size_of()),
-        &vote_state,
-        VoteStateV4::size_of(),
-        &solana_sdk_ids::vote::id(),
-    )
-    .unwrap();
+    let vote_account = vote_state_version.default_vote_account();
 
     let (mollusk, instruction_accounts, transaction_accounts) =
         setup_delegate_test_with_vote_account(vote_account);
@@ -7734,16 +7777,10 @@ fn test_deactivate_delinquent_incorrect_vote_owner() {
 #[test_case(VoteStateVersion::V1_14_11)]
 #[test_case(VoteStateVersion::V3)]
 #[test_case(VoteStateVersion::V4)]
+#[test_case(VoteStateVersion::V5)]
 fn test_deactivate_delinquent_deserialize_vote_state(vote_state_version: VoteStateVersion) {
     // Create delinquent vote account with the specified version
-    let vote_state = vote_state_version.default_vote_state();
-    let vote_account = AccountSharedData::new_data_with_space(
-        Rent::default().minimum_balance(VoteStateV4::size_of()),
-        &vote_state,
-        VoteStateV4::size_of(),
-        &solana_sdk_ids::vote::id(),
-    )
-    .unwrap();
+    let vote_account = vote_state_version.default_vote_account();
 
     let (mollusk, instruction_accounts, transaction_accounts) =
         setup_deactivate_delinquent_test_with_vote_account(vote_account);
@@ -7754,5 +7791,146 @@ fn test_deactivate_delinquent_deserialize_vote_state(vote_state_version: VoteSta
         transaction_accounts,
         instruction_accounts,
         Ok(()),
+    );
+}
+
+// Tests for compatibility with Vote Account v5 (SIMD-0701)
+#[test]
+fn test_delegate_vote_state_v5_credits_observed() {
+    let vote_account = create_vote_account_v5(&[(0, 100), (1, 23)]);
+
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_delegate_test_with_vote_account(vote_account);
+
+    let accounts = process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DelegateStake).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Ok(()),
+    );
+
+    let StakeStateV2::Stake(_, stake, _) = accounts[0].state().unwrap() else {
+        panic!("stake account is not delegated");
+    };
+    assert_eq!(stake.credits_observed, 123);
+}
+
+const V5_REFERENCE_VOTES: &[(Epoch, u64)] = &[(16, 1), (17, 1), (18, 1), (19, 1), (20, 1)];
+
+#[test_case(&[], V5_REFERENCE_VOTES, Ok(()); "never voted")]
+#[test_case(&[(14, 1), (15, 1)], V5_REFERENCE_VOTES, Ok(()); "last voted five epochs ago")]
+#[test_case(
+    &[(15, 1), (16, 1)],
+    V5_REFERENCE_VOTES,
+    Err(StakeError::MinimumDelinquentEpochsForDeactivationNotMet.into());
+    "last voted four epochs ago"
+)]
+#[test_case(
+    &[(20, 1)],
+    V5_REFERENCE_VOTES,
+    Err(StakeError::MinimumDelinquentEpochsForDeactivationNotMet.into());
+    "voted this epoch"
+)]
+#[test_case(
+    &[],
+    &[(17, 1), (18, 1), (19, 1), (20, 1)],
+    Err(StakeError::InsufficientReferenceVotes.into());
+    "reference has too few epochs"
+)]
+#[test_case(
+    &[],
+    &[(15, 1), (16, 1), (17, 1), (18, 1), (19, 1)],
+    Err(StakeError::InsufficientReferenceVotes.into());
+    "reference has no vote this epoch"
+)]
+#[test_case(
+    &[],
+    &[(15, 1), (17, 1), (18, 1), (19, 1), (20, 1)],
+    Err(StakeError::InsufficientReferenceVotes.into());
+    "reference missed an epoch"
+)]
+fn test_deactivate_delinquent_vote_state_v5(
+    delinquent_votes: &[(Epoch, u64)],
+    reference_votes: &[(Epoch, u64)],
+    expected_result: Result<(), ProgramError>,
+) {
+    let vote_account = create_vote_account_v5(delinquent_votes);
+    let reference_vote_account = create_vote_account_v5(reference_votes);
+
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_accounts(vote_account, reference_vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        expected_result,
+    );
+}
+
+#[test_case(VoteStateVersion::V1_14_11)]
+#[test_case(VoteStateVersion::V3)]
+#[test_case(VoteStateVersion::V4)]
+#[test_case(VoteStateVersion::V5)]
+fn test_deactivate_delinquent_with_v5_reference(vote_state_version: VoteStateVersion) {
+    let vote_account = vote_state_version.default_vote_account();
+    let reference_vote_account = create_vote_account_v5(V5_REFERENCE_VOTES);
+
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_accounts(vote_account, reference_vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Ok(()),
+    );
+}
+
+/// A v5 vote account with more `accumulated_lamports` entries than fit.
+fn create_vote_account_v5_with_invalid_accumulated_lamports() -> AccountSharedData {
+    let mut vote_account = create_vote_account_v5(&[(0, 1)]);
+    vote_account.data_as_mut_slice()[VOTE_STATE_V5_ACCUMULATED_LAMPORTS_LEN_OFFSET..][..4]
+        .copy_from_slice(&(MAX_ACCUMULATED_LAMPORTS as u32 + 1).to_le_bytes());
+    vote_account
+}
+
+/// A v5 vote account which is one byte too long.
+fn create_vote_account_v5_with_invalid_size() -> AccountSharedData {
+    let mut vote_account = create_vote_account_v5(&[(0, 1)]);
+    vote_account.resize(VOTE_STATE_V5_SIZE + 1, 0);
+    vote_account
+}
+
+#[test_case(create_vote_account_v5_with_invalid_accumulated_lamports(); "accumulated lamports")]
+#[test_case(create_vote_account_v5_with_invalid_size(); "size")]
+fn test_delegate_invalid_vote_state_v5(vote_account: AccountSharedData) {
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_delegate_test_with_vote_account(vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DelegateStake).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(ProgramError::InvalidAccountData),
+    );
+}
+
+#[test_case(create_vote_account_v5_with_invalid_accumulated_lamports(); "accumulated lamports")]
+#[test_case(create_vote_account_v5_with_invalid_size(); "size")]
+fn test_deactivate_delinquent_invalid_vote_state_v5(vote_account: AccountSharedData) {
+    let (mollusk, instruction_accounts, transaction_accounts) =
+        setup_deactivate_delinquent_test_with_vote_account(vote_account);
+
+    process_instruction(
+        &mollusk,
+        &serialize(&StakeInstruction::DeactivateDelinquent).unwrap(),
+        transaction_accounts,
+        instruction_accounts,
+        Err(ProgramError::InvalidAccountData),
     );
 }
