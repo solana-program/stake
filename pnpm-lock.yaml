@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@codama/renderers-core':
-        specifier: ^1.4.1
-        version: 1.4.1
+        specifier: ^1.4.2
+        version: 1.4.2
       '@codama/renderers-js':
         specifier: ^2.7.0
         version: 2.7.0(typescript@7.0.2)
@@ -38,8 +38,8 @@ packages:
     resolution: {integrity: sha512-ZeZWFdAUYMPwUwBjjyzGGCHp9MWxxGUaieq5mbGRrRot8fKvJw/Ags6QGjWJl8XhgmMpn8T/ZG5nz2kJjq1e6g==}
     hasBin: true
 
-  '@codama/fragments@1.0.0':
-    resolution: {integrity: sha512-hwiteKd/MC3JdU8YS6BwdsEqs7NLcNDd6zz433ac85VUMT17YaYVLlfSCqb1RZRRXzgBA2Kso8DtWFlvwd3UIw==}
+  '@codama/fragments@1.0.1':
+    resolution: {integrity: sha512-CBJQP2OL61MX5oWz08z1BEc2O3DGIvESjrFtQ8SrlvgVx6tLTTY6NsuBRSYBC3YD5HcZPi+j5rSjNjAncO9sOQ==}
 
   '@codama/node-types@1.11.0':
     resolution: {integrity: sha512-QfTvw+q8TLHHHAKvmbhklYTcb5dnO8PO8I4HaON5j/nWSM999r46nTOSyOx8yQ5kPN/mBJy3lpU93cvVrDrmNg==}
@@ -53,8 +53,8 @@ packages:
   '@codama/nodes@1.11.1':
     resolution: {integrity: sha512-TNgZpYFEwQNYx2Xq35SVNOa/0HpGNcjO2AC1w7K3j4BOumz3Cmv3/qXzn8kJUO91sbuy9Eh0h1Ekqco+IjevWw==}
 
-  '@codama/renderers-core@1.4.1':
-    resolution: {integrity: sha512-L/mNuzP29emEz9O2+tghToNvtTnfjpenJ984LrnRi4p8uonf3vOROUzDE+9w5httoowQt0YHCxFvQ8DP5lK0DQ==}
+  '@codama/renderers-core@1.4.2':
+    resolution: {integrity: sha512-cyKFXovjtNpOdx9o3J9JRveTsWmOoDybaRmeywMi6/ca+BBKBumx2QtSM45SRdchZwmGFgLpaqSbWTnuWYlHOA==}
 
   '@codama/renderers-js@2.7.0':
     resolution: {integrity: sha512-CjGubePd5rupdWzc+8ybnJ7zhNmAsJ5SkTipBkEQI+xG0QP8r7xGJpx/skzgbA7wiuRNsAe6DemKctzLF1C79w==}
@@ -452,9 +452,9 @@ snapshots:
       commander: 15.1.0
       picocolors: 1.1.1
 
-  '@codama/fragments@1.0.0':
+  '@codama/fragments@1.0.1':
     dependencies:
-      '@codama/errors': 1.11.0
+      '@codama/errors': 1.11.1
 
   '@codama/node-types@1.11.0': {}
 
@@ -470,18 +470,18 @@ snapshots:
       '@codama/errors': 1.11.1
       '@codama/node-types': 1.11.1
 
-  '@codama/renderers-core@1.4.1':
+  '@codama/renderers-core@1.4.2':
     dependencies:
-      '@codama/errors': 1.11.0
-      '@codama/fragments': 1.0.0
-      '@codama/nodes': 1.11.0
-      '@codama/visitors-core': 1.11.0
+      '@codama/errors': 1.11.1
+      '@codama/fragments': 1.0.1
+      '@codama/nodes': 1.11.1
+      '@codama/visitors-core': 1.11.1
 
   '@codama/renderers-js@2.7.0(typescript@7.0.2)':
     dependencies:
       '@codama/errors': 1.11.0
       '@codama/nodes': 1.11.0
-      '@codama/renderers-core': 1.4.1
+      '@codama/renderers-core': 1.4.2
       '@codama/visitors-core': 1.11.0
       '@solana/codecs-strings': 8.3.0(typescript@7.0.2)
       prettier: 3.9.8
@@ -494,7 +494,7 @@ snapshots:
     dependencies:
       '@codama/errors': 1.11.0
       '@codama/nodes': 1.11.0
-      '@codama/renderers-core': 1.4.1
+      '@codama/renderers-core': 1.4.2
       '@codama/visitors-core': 1.11.0
       '@iarna/toml': 2.2.5
       '@solana/codecs-strings': 8.6.0(typescript@7.0.2)
