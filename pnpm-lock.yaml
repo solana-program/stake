@@ -18,20 +18,24 @@ importers:
         specifier: ^3.2.0
         version: 3.2.0(typescript@7.0.2)
       codama:
-        specifier: ^1.11.0
-        version: 1.11.0
+        specifier: ^1.11.1
+        version: 1.11.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
 
 packages:
 
-  '@codama/cli@1.6.3':
-    resolution: {integrity: sha512-VSL/5hshedUUq9RmWgq/Q8GpeTfiJkr9LBejhK0I6n1+my5Mr8GFo1p66cqV5Rz7KS1m8UUiM8QZxmUwwEdioA==}
+  '@codama/cli@1.6.4':
+    resolution: {integrity: sha512-NJQag6ClrjUJaaSWXcTT7nGnAh8uybzTT2uJqTGw/oBblymbd/hM78KwRw5Bs5OGIEAqilu7XPJovpobLM0oiw==}
     hasBin: true
 
   '@codama/errors@1.11.0':
     resolution: {integrity: sha512-JVEgRdHTuTER9eb0Y6uGhG2UHN9LRKA4gj9Wiijvsnj8mxhaweLbbqyJcBAWUvx95yo+CsvHJdItS/7TY0Loxg==}
+    hasBin: true
+
+  '@codama/errors@1.11.1':
+    resolution: {integrity: sha512-ZeZWFdAUYMPwUwBjjyzGGCHp9MWxxGUaieq5mbGRrRot8fKvJw/Ags6QGjWJl8XhgmMpn8T/ZG5nz2kJjq1e6g==}
     hasBin: true
 
   '@codama/fragments@1.0.0':
@@ -40,8 +44,14 @@ packages:
   '@codama/node-types@1.11.0':
     resolution: {integrity: sha512-QfTvw+q8TLHHHAKvmbhklYTcb5dnO8PO8I4HaON5j/nWSM999r46nTOSyOx8yQ5kPN/mBJy3lpU93cvVrDrmNg==}
 
+  '@codama/node-types@1.11.1':
+    resolution: {integrity: sha512-q67jea+LrJdnYNQGANl3enuaq3AVNEb8zSHVqSQOY81bvXiurbiNCIQAFEb7tEl6qqJnZjHssYUEoeEbwikKHg==}
+
   '@codama/nodes@1.11.0':
     resolution: {integrity: sha512-u9Gd42ovraxtYts1+B80fO9PumGlpj3wOazStiI/bckjDJs4ytedfkR47vEfYTdy5P3uD152RLr/0t+Cs7ts5A==}
+
+  '@codama/nodes@1.11.1':
+    resolution: {integrity: sha512-TNgZpYFEwQNYx2Xq35SVNOa/0HpGNcjO2AC1w7K3j4BOumz3Cmv3/qXzn8kJUO91sbuy9Eh0h1Ekqco+IjevWw==}
 
   '@codama/renderers-core@1.4.1':
     resolution: {integrity: sha512-L/mNuzP29emEz9O2+tghToNvtTnfjpenJ984LrnRi4p8uonf3vOROUzDE+9w5httoowQt0YHCxFvQ8DP5lK0DQ==}
@@ -54,14 +64,17 @@ packages:
     resolution: {integrity: sha512-aWFbX8gInnJp1MFVxY7NyPl32tt+W/NiES92s1W2rJRSpxjpd5IAhw7bFmVPxutcgv4huhSotbAAKObY9WOGig==}
     engines: {node: '>=20.18.0'}
 
-  '@codama/validators@1.11.0':
-    resolution: {integrity: sha512-aOv+DL01aUkg7lW4N1A37NZ6cpWdNvlYV0M6FSP7IhqX4h3wsdnoBWMp5pRbZKYlJp78uF1dG9+W5U7l9SKxOg==}
+  '@codama/validators@1.11.1':
+    resolution: {integrity: sha512-rBX6XDhFnny3lcWVW+XlV5e0tIuvJaY0M/vojsyuyP9l2ZYSQG3/myK2w/TJGduiS0AXudJxtSQKXTs+uxVqHg==}
 
   '@codama/visitors-core@1.11.0':
     resolution: {integrity: sha512-hF3d9JocVx4kRWgMNRTbL/4yq56z31l+C2JKRoRTJ6IlOZESlqUxUcU8HeuoR/2zXbsWTIMnvxFlfTemCOGvgg==}
 
-  '@codama/visitors@1.11.0':
-    resolution: {integrity: sha512-2Xfkqk3fxiPL69gi24HThCV8cflWq94pGf+4rmDx9SmPtvK5wfOVQ6J68d47T1/FuVTsFJ8R41ZVfaoGZ/CBRg==}
+  '@codama/visitors-core@1.11.1':
+    resolution: {integrity: sha512-RT4eEHlitb2MMLVJz9XNDtEhCr6nUmbDxE+4BvEg6FiwmWysClNFnrF2UruC5peeLsMrjiH3FsLdXYVsOkf8vw==}
+
+  '@codama/visitors@1.11.1':
+    resolution: {integrity: sha512-mknwY1ML3m3TkpNpLlliqy6TidR9U42DymOjlUopsqKgOgg9VUw8x2fnz1/vciKfWWuqmLL1Ib47th1mc03ebw==}
 
   '@iarna/toml@2.2.5':
     resolution: {integrity: sha512-trnsAYxU3xnS1gPHPyU961coFyLkh4gAD/0zQ5mymY4yOZ+CYvsPqUbOFSw0aDM4y0tV7tiFxL/1XfXPNC6IPg==}
@@ -288,12 +301,16 @@ packages:
     resolution: {integrity: sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA==}
     engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
 
-  codama@1.11.0:
-    resolution: {integrity: sha512-h8IjY8s1yNAA87aeA7D63SbZd9Be1lwfjp7r4pO3b8qwlYL+OKrZxEcErUyeMaXkpH8vKJUotRNlRKFsV1YVTg==}
+  codama@1.11.1:
+    resolution: {integrity: sha512-+0Sc+rqTzF6qDjEGOcGj0u0fHZUjr0iwEzcG4PA8/2yRp3VA87N0L299BdwW3EarFZ6CB+Mn9AhDya8C8Sqw9w==}
     hasBin: true
 
   commander@15.0.0:
     resolution: {integrity: sha512-z67u4ZhzCL/Tydu1lJARtEZYWbWaN7oYLHbsuzocr6y4N6WZAagG3RQ4FW61V1/0+jImpj293XfrcYnd1qxtPg==}
+    engines: {node: '>=22.12.0'}
+
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
     engines: {node: '>=22.12.0'}
 
   commander@5.1.0:
@@ -414,12 +431,12 @@ packages:
 
 snapshots:
 
-  '@codama/cli@1.6.3':
+  '@codama/cli@1.6.4':
     dependencies:
-      '@codama/nodes': 1.11.0
-      '@codama/visitors': 1.11.0
-      '@codama/visitors-core': 1.11.0
-      commander: 15.0.0
+      '@codama/nodes': 1.11.1
+      '@codama/visitors': 1.11.1
+      '@codama/visitors-core': 1.11.1
+      commander: 15.1.0
       picocolors: 1.1.1
       prompts: 2.4.2
 
@@ -429,16 +446,29 @@ snapshots:
       commander: 15.0.0
       picocolors: 1.1.1
 
+  '@codama/errors@1.11.1':
+    dependencies:
+      '@codama/node-types': 1.11.1
+      commander: 15.1.0
+      picocolors: 1.1.1
+
   '@codama/fragments@1.0.0':
     dependencies:
       '@codama/errors': 1.11.0
 
   '@codama/node-types@1.11.0': {}
 
+  '@codama/node-types@1.11.1': {}
+
   '@codama/nodes@1.11.0':
     dependencies:
       '@codama/errors': 1.11.0
       '@codama/node-types': 1.11.0
+
+  '@codama/nodes@1.11.1':
+    dependencies:
+      '@codama/errors': 1.11.1
+      '@codama/node-types': 1.11.1
 
   '@codama/renderers-core@1.4.1':
     dependencies:
@@ -475,11 +505,11 @@ snapshots:
       - fastestsmallesttextencoderdecoder
       - typescript
 
-  '@codama/validators@1.11.0':
+  '@codama/validators@1.11.1':
     dependencies:
-      '@codama/errors': 1.11.0
-      '@codama/nodes': 1.11.0
-      '@codama/visitors-core': 1.11.0
+      '@codama/errors': 1.11.1
+      '@codama/nodes': 1.11.1
+      '@codama/visitors-core': 1.11.1
 
   '@codama/visitors-core@1.11.0':
     dependencies:
@@ -487,11 +517,17 @@ snapshots:
       '@codama/nodes': 1.11.0
       json-stable-stringify: 1.3.0
 
-  '@codama/visitors@1.11.0':
+  '@codama/visitors-core@1.11.1':
     dependencies:
-      '@codama/errors': 1.11.0
-      '@codama/nodes': 1.11.0
-      '@codama/visitors-core': 1.11.0
+      '@codama/errors': 1.11.1
+      '@codama/nodes': 1.11.1
+      json-stable-stringify: 1.3.0
+
+  '@codama/visitors@1.11.1':
+    dependencies:
+      '@codama/errors': 1.11.1
+      '@codama/nodes': 1.11.1
+      '@codama/visitors-core': 1.11.1
 
   '@iarna/toml@2.2.5': {}
 
@@ -634,15 +670,17 @@ snapshots:
 
   chalk@5.6.2: {}
 
-  codama@1.11.0:
+  codama@1.11.1:
     dependencies:
-      '@codama/cli': 1.6.3
-      '@codama/errors': 1.11.0
-      '@codama/nodes': 1.11.0
-      '@codama/validators': 1.11.0
-      '@codama/visitors': 1.11.0
+      '@codama/cli': 1.6.4
+      '@codama/errors': 1.11.1
+      '@codama/nodes': 1.11.1
+      '@codama/validators': 1.11.1
+      '@codama/visitors': 1.11.1
 
   commander@15.0.0: {}
+
+  commander@15.1.0: {}
 
   commander@5.1.0: {}
 
