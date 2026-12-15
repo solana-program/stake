@@ -1,5 +1,5 @@
 import type { AccountMeta, Address, Instruction, InstructionWithAccounts, InstructionWithData } from '@solana/kit';
-import { AccountRole, createClient, generateKeyPairSigner, type ReadonlyUint8Array } from '@solana/kit';
+import { AccountRole, createClient, generateKeyPairSigner, isSignerRole, type ReadonlyUint8Array } from '@solana/kit';
 import { litesvm } from '@solana/kit-plugin-litesvm';
 import { generatedSigner } from '@solana/kit-plugin-signer';
 import { describe, expect, it } from 'vitest';
@@ -59,12 +59,15 @@ const cases: {
     instruction: ParsableInstruction;
     name: string;
     parse: (instruction: ParsableInstruction) => { accounts: object };
+    /** The position, in the older list, of an authority account the program doesn't check. */
+    unchecked?: number;
 }[] = [
     {
         extra: [CLOCK],
         index: 1,
         instruction: getAuthorizeInstruction({ arg0: other, arg1: StakeAuthorize.Staker, authority, stake }),
         name: 'Authorize',
+        unchecked: 2,
         parse: parseAuthorizeInstruction,
     },
     {
@@ -78,6 +81,7 @@ const cases: {
             stake,
         }),
         name: 'Authorize with a lockup authority',
+        unchecked: 2,
         parse: parseAuthorizeInstruction,
     },
     {
@@ -90,6 +94,7 @@ const cases: {
             stakeAuthorize: StakeAuthorize.Staker,
         }),
         name: 'AuthorizeChecked',
+        unchecked: 2,
         parse: parseAuthorizeCheckedInstruction,
     },
     {
@@ -103,6 +108,7 @@ const cases: {
             stakeAuthorize: StakeAuthorize.Withdrawer,
         }),
         name: 'AuthorizeChecked with a lockup authority',
+        unchecked: 2,
         parse: parseAuthorizeCheckedInstruction,
     },
     {
@@ -155,6 +161,7 @@ const cases: {
         index: 1,
         instruction: getDeactivateInstruction({ stake, stakeAuthority: authority }),
         name: 'Deactivate',
+        unchecked: 2,
         parse: parseDeactivateInstruction,
     },
     {
@@ -162,6 +169,7 @@ const cases: {
         index: 2,
         instruction: getDelegateStakeInstruction({ stake, stakeAuthority: authority, vote: other }),
         name: 'DelegateStake',
+        unchecked: 5,
         parse: parseDelegateStakeInstruction,
     },
     {
@@ -176,6 +184,7 @@ const cases: {
         index: 2,
         instruction: getMergeInstruction({ destinationStake: stake, sourceStake: other, stakeAuthority: authority }),
         name: 'Merge',
+        unchecked: 4,
         parse: parseMergeInstruction,
     },
     {
@@ -220,6 +229,72 @@ describe.each(cases)('parsing $name', ({ extra, index, instruction, parse }) => 
     it('returns the same result for the older list through the plugin', () => {
         expect(client.stake.parseInstruction(older)).toEqual(parseStakeInstruction(instruction));
     });
+});
+
+describe.each(cases.filter(({ unchecked }) => unchecked !== undefined))(
+    'parsing an older $name whose authority did not sign',
+    ({ extra, index, instruction, parse, unchecked }) => {
+        const older = toOlderAccounts(instruction, index, extra);
+        const unsigned = {
+            ...older,
+            accounts: older.accounts.map((meta, i) =>
+                i === unchecked ? { ...meta, role: AccountRole.READONLY } : meta,
+            ),
+        };
+
+        it('uses a signer as the authority in the passing cases', () => {
+            expect(older.accounts[unchecked!]?.address).toBe(authority.address);
+            expect(isSignerRole(older.accounts[unchecked!]!.role)).toBe(true);
+        });
+
+        it('throws', () => {
+            expect(() => parse(unsigned)).toThrow('is not a signer');
+        });
+
+        it('throws through `parseStakeInstruction` and the plugin', () => {
+            expect(() => parseStakeInstruction(unsigned)).toThrow('is not a signer');
+            expect(() => client.stake.parseInstruction(unsigned)).toThrow('is not a signer');
+        });
+    },
+);
+
+describe.each(cases.filter(({ unchecked }) => unchecked === undefined))(
+    'parsing an older $name whose accounts did not sign',
+    ({ extra, index, instruction, parse }) => {
+        it('does not throw, since the program checks these accounts itself', () => {
+            const older = toOlderAccounts(instruction, index, extra);
+            const unsigned = {
+                ...older,
+                accounts: older.accounts.map(meta => ({ ...meta, role: AccountRole.READONLY })),
+            };
+            expect(() => parse(unsigned)).not.toThrow();
+        });
+    },
+);
+
+it('only checks the authority position, not the lockup authority', () => {
+    const instruction = getAuthorizeInstruction({
+        arg0: other,
+        arg1: StakeAuthorize.Withdrawer,
+        authority,
+        lockupAuthority,
+        stake,
+    });
+    const older = toOlderAccounts(instruction, 1, [CLOCK]);
+    const unsignedLockup = {
+        ...older,
+        accounts: older.accounts.map((meta, i) => (i === 3 ? { ...meta, role: AccountRole.READONLY } : meta)),
+    };
+    expect(parseAuthorizeInstruction(unsignedLockup).accounts.lockupAuthority?.address).toBe(lockupAuthority.address);
+});
+
+it('accepts an unsigned authority in the current list, as the generated parsers do', () => {
+    const instruction = getDeactivateInstruction({ stake, stakeAuthority: authority });
+    const unsigned = {
+        ...instruction,
+        accounts: [instruction.accounts[0], { address: authority.address, role: AccountRole.READONLY }],
+    };
+    expect(parseDeactivateInstruction(unsigned).accounts.stakeAuthority.address).toBe(authority.address);
 });
 
 it('rejects an older instruction whose authority is missing', () => {
