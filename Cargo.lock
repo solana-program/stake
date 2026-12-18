@@ -7187,7 +7187,7 @@ dependencies = [
  "solana-sysvar",
  "solana-sysvar-id",
  "solana-transaction",
- "solana-vote-interface 9.0.0",
+ "solana-vote-interface 10.0.0",
  "test-case",
  "wincode",
 ]
@@ -7751,9 +7751,9 @@ dependencies = [
 
 [[package]]
 name = "solana-vote-interface"
-version = "9.0.0"
+version = "10.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a83cc9b1a1d660024696e853884739567ea00a34aff3323a2c1c1798b8f1c21"
+checksum = "fbd148d0494a5145e6a09ddff9ad3d496b227d2b26dbc0f41b567876dc078bb3"
 dependencies = [
  "bincode",
  "cfg_eval",
@@ -8307,7 +8307,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.1",
+ "getrandom 0.4.1",
  "once_cell",
  "rustix 1.1.4",
  "windows-sys 0.61.1",
