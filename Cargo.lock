@@ -5039,7 +5039,7 @@ dependencies = [
  "solana-atomic-u64",
  "solana-define-syscall 5.2.0",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-nullable",
  "solana-program-error",
  "solana-sanitize",
@@ -5744,7 +5744,7 @@ dependencies = [
  "serde_derive",
  "serde_with",
  "sha2 0.10.9",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "thiserror 2.0.21",
  "wincode",
 ]
@@ -5754,6 +5754,17 @@ name = "solana-frozen-abi-macro"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1b9977653cc6841a1a1192dc1e864226248a43dce611cb8186634b37eb65df7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
+name = "solana-frozen-abi-macro"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3448b52074d1113bce365a6d1c98dc52bdf948e1d427236eadee7e93dc5faad"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7082,7 +7093,7 @@ dependencies = [
  "serde_derive",
  "solana-clock",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-get-sysvar",
  "solana-sdk-ids",
  "solana-sysvar-id",
@@ -7111,7 +7122,7 @@ dependencies = [
  "solana-cpi",
  "solana-example-mocks",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 4.0.0",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
  "solana-program-error",
